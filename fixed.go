@@ -79,7 +79,7 @@ func parseLegacyFixed(values []string, kind VersionKind) ([]FixedVersion, error)
 	return result, nil
 }
 
-func compileFixedVersions(values []FixedVersion, kind versioncore.Kind) ([]compiledFixed, error) {
+func compileFixedVersions(values []FixedVersion, parser versioncore.Parser) ([]compiledFixed, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
@@ -91,7 +91,7 @@ func compileFixedVersions(values []FixedVersion, kind versioncore.Kind) ([]compi
 		if branchText == "" || versionText == "" {
 			return nil, fmt.Errorf("%w: fixed branch and version are required", ErrInvalidExpression)
 		}
-		branch, err := versioncore.Parse(branchText, kind)
+		branch, err := parser.Parse(branchText)
 		if err != nil {
 			return nil, translateVersionError(err)
 		}
@@ -106,7 +106,7 @@ func compileFixedVersions(values []FixedVersion, kind versioncore.Kind) ([]compi
 		}
 		branches[branchKey] = struct{}{}
 
-		fixedVersion, err := versioncore.Parse(versionText, kind)
+		fixedVersion, err := parser.Parse(versionText)
 		if err != nil {
 			return nil, translateVersionError(err)
 		}

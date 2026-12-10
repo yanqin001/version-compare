@@ -88,4 +88,7 @@ type CompileOptions struct {
 	// 21.0.0-pre1。设为 true 时，边界会完整比较预发布和附加修订字段；
 	// 显式设置 MatchMain 时，MatchMain 的行为优先。
 	StrictBoundaries bool
+	// OpenSSLPatchLetters 允许历史 OpenSSL 版本（如 1.0.0m）的 m 按字母补丁排序。
+	// 仅当调用方已确认产品是 OpenSSL 时启用；适用于普通和通用 OS 范围及维护分支。
+	OpenSSLPatchLetters bool
 }

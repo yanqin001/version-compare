@@ -82,6 +82,8 @@ for _, version := range []string{"1.1.1a", "1.1.1t", "3.0.0"} {
 
 `Matcher` 编译后不可变，可由多个 goroutine 并发复用。它会复制 `CompileOptions` 中的分支修复数据，不保留调用方切片。
 
+当调用方已确认产品是 OpenSSL 时，可为普通或通用 OS 范围设置 `CompileOptions.OpenSSLPatchLetters`。历史三段版本中的 `m` 会和其他字母补丁一样排序。例如 `[1.0.0,1.0.0m)` 包含 `1.0.0l`，排除 `1.0.0m`。区间端点、候选版本和固定分支使用相同的规则。`1.0.0-M1` 仍按预发布排序。
+
 ## 显式分类比较（v1.1.0）
 
 新数据已声明版本体系时，使用独立子包；旧 `VersionSvc`、`Compile` 和 `osversion` API 及默认行为保持不变。

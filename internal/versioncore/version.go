@@ -45,8 +45,21 @@ type Version struct {
 // kind 控制连字符数字的解释方式；返回值不引用 input 之外的可变数据。
 // 完整的 r 数字发布标签会移除包装前缀，保留后缀及原有比较语义；原始输入仍由 Original 返回。
 func Parse(input string, kind Kind) (Version, error) {
-	if kind != Normal && kind != GenericOS {
-		return Version{}, fmt.Errorf("%w: kind %d", ErrInvalidVersion, kind)
+	return Parser{Kind: kind}.Parse(input)
+}
+
+// Parser 为同一范围的候选、边界和修复版本提供一致的解析策略。
+type Parser struct {
+	// Kind 选择普通组件或通用 OS 解析规则。
+	Kind Kind
+	// OpenSSLPatchLetters 允许历史 OpenSSL 版本中的裸 m 作为贴在数字后的补丁字母。
+	OpenSSLPatchLetters bool
+}
+
+// Parse 按解析器配置读取 input，返回已解析版本；输入为空、无法识别或 Kind 无效时返回错误。
+func (parser Parser) Parse(input string) (Version, error) {
+	if parser.Kind != Normal && parser.Kind != GenericOS {
+		return Version{}, fmt.Errorf("%w: kind %d", ErrInvalidVersion, parser.Kind)
 	}
 
 	original := input
@@ -58,14 +71,14 @@ func Parse(input string, kind Kind) (Version, error) {
 		return Version{original: original, normalized: normalized, opaque: true}, nil
 	}
 
-	start := findVersionStart(normalized, kind)
+	start := findVersionStart(normalized, parser.Kind)
 	if start < 0 {
 		return Version{}, fmt.Errorf("%w: %q", ErrInvalidVersion, input)
 	}
 
 	end := versionEnd(normalized, start)
 	candidate := normalized[start:end]
-	parsed, err := parseCandidate(candidate, kind)
+	parsed, err := parser.parseCandidate(candidate)
 	if err != nil {
 		return Version{}, fmt.Errorf("%w: %q: %v", ErrInvalidVersion, input, err)
 	}
@@ -141,12 +154,12 @@ func HasMainPrefix(version, branch Version) bool {
 	return branch.supplement == "" || version.supplement == branch.supplement
 }
 
-func parseCandidate(candidate string, kind Kind) (Version, error) {
+func (parser Parser) parseCandidate(candidate string) (Version, error) {
 	if candidate == "" || !isDigit(candidate[0]) {
 		return Version{}, ErrInvalidVersion
 	}
 
-	main, position := parseMain(candidate, kind)
+	main, position := parseMain(candidate, parser.Kind)
 	if len(main) == 0 {
 		return Version{}, ErrInvalidVersion
 	}
@@ -158,8 +171,12 @@ func parseCandidate(candidate string, kind Kind) (Version, error) {
 			letterEnd++
 		}
 		letters := candidate[position:letterEnd]
-		// 多字母的常见预发布标识不属于 OpenSSL 式补丁字母。
-		if !isKnownPrerelease(letters) {
+		// OpenSSL 早期发布中的裸 m 是补丁字母，紧跟数字的 m1 仍是预发布。
+		// 只识别历史三段版本，独立的 -m、-M1 等后缀仍按通用方式比较。
+		openSSLPatch := parser.OpenSSLPatchLetters && letters == "m" &&
+			len(main) == 3 && (main[0] == "0" || main[0] == "1") &&
+			(letterEnd == len(candidate) || candidate[letterEnd] == '-')
+		if openSSLPatch || !isKnownPrerelease(letters) {
 			supplement = letters
 			position = letterEnd
 		}

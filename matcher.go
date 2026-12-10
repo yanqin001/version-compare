@@ -28,7 +28,7 @@ type compiledInterval struct {
 // 不可用，应通过 Compile 创建。
 type Matcher struct {
 	any       bool
-	kind      versioncore.Kind
+	parser    versioncore.Parser
 	intervals []compiledInterval
 	// armIntervals 与普通区间分别保存，避免两种编号体系在并集中互相匹配。
 	armIntervals     []compiledInterval
@@ -58,13 +58,14 @@ func compile(expression string, options CompileOptions) (*Matcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidExpression, err)
 	}
-	fixedVersions, err := compileFixedVersions(options.FixedVersions, kind)
+	parser := versioncore.Parser{Kind: kind, OpenSSLPatchLetters: options.OpenSSLPatchLetters}
+	fixedVersions, err := compileFixedVersions(options.FixedVersions, parser)
 	if err != nil {
 		return nil, err
 	}
 	matcher := &Matcher{
 		any:              parsedExpression.Any,
-		kind:             kind,
+		parser:           parser,
 		fixed:            fixedVersions,
 		matchMain:        options.MatchMain,
 		strictBoundaries: options.StrictBoundaries,
@@ -79,7 +80,7 @@ func compile(expression string, options CompileOptions) (*Matcher, error) {
 		if err != nil {
 			return nil, err
 		}
-		compiled, compileErr := compileInterval(interval, kind)
+		compiled, compileErr := compileInterval(interval, parser)
 		if compileErr != nil {
 			return nil, compileErr
 		}
@@ -116,7 +117,7 @@ func (m *Matcher) match(version string) (bool, error) {
 				return false, nil
 			}
 			// 只在同格式区间内使用数字规范化结果，不能拿 31.0 当作普通候选或套用普通分支修复版本。
-			candidate, err := versioncore.Parse(base, m.kind)
+			candidate, err := m.parser.Parse(base)
 			if err != nil {
 				return false, translateVersionError(err)
 			}
@@ -126,7 +127,7 @@ func (m *Matcher) match(version string) (bool, error) {
 			return false, nil
 		}
 	}
-	candidate, err := versioncore.Parse(version, m.kind)
+	candidate, err := m.parser.Parse(version)
 	if err != nil {
 		return false, translateVersionError(err)
 	}
@@ -150,20 +151,20 @@ func (m *Matcher) matchIntervals(candidate versioncore.Version, intervals []comp
 	return false, nil
 }
 
-func compileInterval(interval rangeexpr.Interval, kind versioncore.Kind) (compiledInterval, error) {
+func compileInterval(interval rangeexpr.Interval, parser versioncore.Parser) (compiledInterval, error) {
 	if !interval.Lower.Set && !interval.Upper.Set {
 		return compiledInterval{}, fmt.Errorf("%w: interval cannot have two open ends", ErrInvalidExpression)
 	}
 	result := compiledInterval{}
 	var err error
 	if interval.Lower.Set {
-		result.lower, err = compileBound(interval.Lower, kind)
+		result.lower, err = compileBound(interval.Lower, parser)
 		if err != nil {
 			return compiledInterval{}, err
 		}
 	}
 	if interval.Upper.Set {
-		result.upper, err = compileBound(interval.Upper, kind)
+		result.upper, err = compileBound(interval.Upper, parser)
 		if err != nil {
 			return compiledInterval{}, err
 		}
@@ -191,8 +192,8 @@ func compileInterval(interval rangeexpr.Interval, kind versioncore.Kind) (compil
 	return result, nil
 }
 
-func compileBound(bound rangeexpr.Bound, kind versioncore.Kind) (compiledBound, error) {
-	version, err := versioncore.Parse(bound.Version, kind)
+func compileBound(bound rangeexpr.Bound, parser versioncore.Parser) (compiledBound, error) {
+	version, err := parser.Parse(bound.Version)
 	if err != nil {
 		return compiledBound{}, translateVersionError(err)
 	}
