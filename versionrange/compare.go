@@ -24,6 +24,8 @@ var releaseTag = regexp.MustCompile(`(?i)^r([0-9]+)r?v([0-9]+)(?:v([0-9]+))?([-+
 // 不执行包管理器的依赖解析规则；范围开闭语义由调用方单独判断。
 type Comparator struct {
 	classification Classification
+	// patch 在构建范围时一次确定，保证端点、候选和固定版本使用一致的补丁写法。
+	patch patchStyle
 }
 
 // NewComparator 校验分类并构建比较器；GIT/UNKNOWN 和缺少顺序的 custom 返回 ErrUnordered。
@@ -45,6 +47,7 @@ func NewComparator(classification Classification) (*Comparator, error) {
 // Compare 比较原始版本 a 与 b，成功返回 -1、0、1；错误时顺序值不可使用。
 // 非法版本返回根包 ErrInvalidVersion，缺少排序依据返回 ErrUnordered；未初始化返回 ErrInvalidClassification。
 // 边界与候选应用相同的包装规则；normal 完整比较后缀，不启用 MatchMain，也不对后缀名称设白名单。
+// normal 直接比较将两段数字主版本的分隔式 pN 标签视为紧贴补丁。判断区间时应先调用 ForRange。
 // 不将 Git 哈希或不透明命名版本按字典序比较。
 func (c *Comparator) Compare(a, b string) (int, error) {
 	if c == nil || c.classification.RangeType != TypeVersion {
@@ -175,6 +178,9 @@ func (c *Comparator) normalize(version string) (string, error) {
 	if len(value) > 1 && (value[0] == 'v' || value[0] == 'V') && value[1] >= '0' && value[1] <= '9' {
 		value = value[1:]
 	}
+	if c.classification.VersionScheme == SchemeNormal {
+		value = c.patch.normalizePatchTag(value)
+	}
 	return value, nil
 }
 
@@ -195,7 +201,7 @@ func (c Classification) ValidateRange(begin, end string, endInclusive bool) erro
 	if err != nil {
 		return err
 	}
-	order, err := comparator.Compare(begin, end)
+	order, err := comparator.ForRange(begin, end).Compare(begin, end)
 	if err != nil {
 		return err
 	}
